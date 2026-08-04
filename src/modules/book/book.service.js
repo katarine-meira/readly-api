@@ -69,36 +69,34 @@ const getBookDetailsService = async (googleBooksId) => {
 };
 
 const searchBooksService = async ({ search, page = 1 }) => {
-  if (!search) {
-    throw new Error("Informe um termo de busca");
-  }
+ const response = await axios.get('https://www.googleapis.com/books/v1/volumes', {
+    params: {
+      q: search,
+      maxResults: 20,
+      printType: 'books',
+      key: process.env.GOOGLE_BOOKS_API_KEY,
+    },
+  });
 
-  try {
-    const startIndex = (Number(page) - 1) * 10;
+  const items = response.data.items || [];
 
-    const response = await axios.get(GOOGLE_BOOKS_URL, {
-      params: {
-        q: search,
-        startIndex,
-        maxResults: 10,
-        langRestrict: "pt",
-        key: GOOGLE_BOOKS_API_KEY,
-      },
-    });
+  return items.map((item) => {
+    const volumeInfo = item.volumeInfo || {};
 
-    return response.data;
-  } catch (error) {
-  console.log("STATUS:", error.response?.status);
-  console.log("DATA:", JSON.stringify(error.response?.data, null, 2));
-  console.log("MESSAGE:", error.message);
-  console.log("SEARCH:", search);
-  console.log("API KEY:", GOOGLE_BOOKS_API_KEY);
-
-  throw new Error(
-    error.response?.data?.error?.message ||
-    "Erro ao buscar livros na Google Books API"
-  );
-}
+    return {
+      id: item.id,
+      googleBooksId: item.id,
+      title: volumeInfo.title || 'Livro sem título',
+      description: volumeInfo.description || null,
+      authors: volumeInfo.authors || [],
+      publisher: volumeInfo.publisher || null,
+      pageCount: volumeInfo.pageCount || null,
+      publishedDate: volumeInfo.publishedDate || null,
+      thumbnail: volumeInfo.imageLinks?.thumbnail || null,
+      cover: volumeInfo.imageLinks?.thumbnail || null,
+      isbn: volumeInfo.industryIdentifiers?.[0]?.identifier || null,
+    };
+  });
 };
 
 export { ensureBookExists, getBookDetailsService, searchBooksService };

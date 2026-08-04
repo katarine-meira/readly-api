@@ -79,6 +79,35 @@ const getPublicUserProfileService = async (userId) => {
   };
 };
 
+export const updateMyProfileService = async (userId, data) => {
+  const { name, username, bio, avatar } = data;
+
+  if (!name || !name.trim()) {
+    throw new Error('Nome é obrigatório');
+  }
+
+  return prisma.user.update({
+    where: {
+      id: userId,
+    },
+    data: {
+      name: name.trim(),
+      username: username?.trim() || null,
+      bio: bio?.trim() || null,
+      avatar: avatar || null,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      username: true,
+      bio: true,
+      avatar: true,
+      createdAt: true,
+    },
+  });
+};
+
 const searchUsersService = async ({ search, currentUserId }) => {
   if (!search || search.trim().length < 2) {
     throw new Error("Informe pelo menos 2 caracteres para buscar usuários");

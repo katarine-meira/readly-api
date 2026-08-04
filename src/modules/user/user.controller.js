@@ -4,6 +4,7 @@ import {
   getMeService,
   getPublicUserProfileService,
   searchUsersService,
+  updateMyProfileService
 } from "./user.service.js";
 
 const register = async (req, res) => {
@@ -59,6 +60,18 @@ const getPublicUserProfile = async (req, res) => {
   }
 };
 
+const updateMyProfileController = async (req, res) => {
+  try {
+    const user = await updateMyProfileService(req.user.id, req.body);
+
+    return res.json(user);
+  } catch (error) {
+    return res.status(400).json({
+      error: error.message,
+    });
+  }
+};
+
 const searchUsers = async (req, res) => {
   try {
     const { search } = req.query;
@@ -74,4 +87,4 @@ const searchUsers = async (req, res) => {
   }
 };
 
-export { register, login, me, getPublicUserProfile, searchUsers };
+export { register, login, me, getPublicUserProfile, searchUsers, updateMyProfileController };
