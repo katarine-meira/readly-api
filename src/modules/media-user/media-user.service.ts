@@ -95,6 +95,9 @@ export class MediaUserService {
           include: {
             movieDetails: true,
             bookDetails: true,
+            reviews: {
+              select: { rating: true },
+            },
           },
         },
       },
@@ -153,6 +156,9 @@ export class MediaUserService {
           include: {
             movieDetails: true,
             bookDetails: true,
+            reviews: {
+              select: { rating: true },
+            },
           },
         },
       },

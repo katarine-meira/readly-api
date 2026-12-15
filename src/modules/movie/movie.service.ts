@@ -29,7 +29,7 @@ export class MovieService {
     }
   }
 
-  async ensureMovieExists(tmdbId: number) {
+  async ensureMovieExists(tmdbId: number, prefetchedTmdbMovie?: any) {
     let movie = await this.prisma.media.findFirst({
       where: {
         type: 'MOVIE',
@@ -40,7 +40,8 @@ export class MovieService {
 
     if (movie) return movie;
 
-    const tmdbMovie = await this.fetchMovieFromTmdb(tmdbId);
+    const tmdbMovie =
+      prefetchedTmdbMovie || (await this.fetchMovieFromTmdb(tmdbId));
 
     movie = await this.prisma.media.create({
       data: {
@@ -64,14 +65,18 @@ export class MovieService {
   }
 
   async getMovieDetails(tmdbId: number) {
-    const movie = await this.ensureMovieExists(tmdbId);
+    const tmdbMovie = await this.fetchMovieFromTmdb(tmdbId);
+    const movie = await this.ensureMovieExists(tmdbId, tmdbMovie);
 
-    const [reviews, aggregation, tmdbMovie] = await Promise.all([
+    const [reviews, aggregation] = await Promise.all([
       this.prisma.review.findMany({
         where: { mediaId: movie.id },
         include: {
           user: {
-            select: { id: true, name: true },
+            select: { id: true, name: true, avatar: true },
+          },
+          likes: {
+            select: { userId: true },
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -81,7 +86,6 @@ export class MovieService {
         _avg: { rating: true },
         _count: true,
       }),
-      this.fetchMovieFromTmdb(tmdbId),
     ]);
 
     return {

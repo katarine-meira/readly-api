@@ -11,6 +11,7 @@ import { ListModule } from './modules/list/list.module';
 import { FollowModule } from './modules/follow/follow.module';
 import { MediaUserModule } from './modules/media-user/media-user.module';
 import { FeedModule } from './modules/feed/feed.module';
+import { NotificationModule } from './modules/notification/notification.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { FeedModule } from './modules/feed/feed.module';
     FollowModule,
     MediaUserModule,
     FeedModule,
+    NotificationModule,
   ],
 })
 export class AppModule {}

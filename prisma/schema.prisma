@@ -18,11 +18,16 @@ model User {
   createdAt DateTime @default(now())
 
   reviews        Review[]
+  reviewLikes    ReviewLike[]
   lists          List[]
   mediaRelations MediaUser[]
+  readingGoal    ReadingGoal?
 
   following Follows[] @relation("following")
   followers Follows[] @relation("followers")
+
+  notifications      Notification[] @relation("userNotifications")
+  actedNotifications Notification[] @relation("actorNotifications")
 }
 
 model Media {
@@ -78,7 +83,48 @@ model Review {
   media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
   mediaId String
 
+  likes ReviewLike[]
+
   @@unique([userId, mediaId])
+}
+
+model ReviewLike {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId String
+
+  @@unique([userId, reviewId])
+}
+
+model ReadingGoal {
+  id        String   @id @default(uuid())
+  year      Int
+  month     Int?
+  target    Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @unique
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  type      String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user   User   @relation("userNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  actor   User?   @relation("actorNotifications", fields: [actorId], references: [id], onDelete: Cascade)
+  actorId String?
 }
 
 model List {

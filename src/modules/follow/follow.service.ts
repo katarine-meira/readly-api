@@ -20,9 +20,25 @@ export class FollowService {
       throw new BadRequestException('Você já segue esse usuário');
     }
 
-    return this.prisma.follows.create({
+    const follow = await this.prisma.follows.create({
       data: { followerId, followingId },
     });
+
+    const follower = await this.prisma.user.findUnique({
+      where: { id: followerId },
+      select: { name: true },
+    });
+
+    await this.prisma.notification.create({
+      data: {
+        userId: followingId,
+        actorId: followerId,
+        type: 'FOLLOW',
+        message: `${follower?.name || 'Alguém'} começou a seguir você`,
+      },
+    });
+
+    return follow;
   }
 
   async unfollowUser(followerId: string, followingId: string) {
@@ -48,7 +64,7 @@ export class FollowService {
       where: { followingId: userId },
       include: {
         follower: {
-          select: { id: true, name: true, email: true },
+          select: { id: true, name: true, username: true, avatar: true },
         },
       },
     });
@@ -59,7 +75,7 @@ export class FollowService {
       where: { followerId: userId },
       include: {
         following: {
-          select: { id: true, name: true, email: true },
+          select: { id: true, name: true, username: true, avatar: true },
         },
       },
     });

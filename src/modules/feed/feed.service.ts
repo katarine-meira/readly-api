@@ -5,36 +5,53 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class FeedService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getFeed(userId: string) {
-    const following = await this.prisma.follows.findMany({
-      where: { followerId: userId },
-      select: { followingId: true },
-    });
+  async getFeed({
+    userId,
+    mode = 'following',
+    offset = 0,
+    limit = 15,
+  }: {
+    userId: string;
+    mode?: 'following' | 'foryou';
+    offset?: number;
+    limit?: number;
+  }) {
+    let userFilter: { in: string[] } | undefined;
 
-    const followingIds = following.map((item) => item.followingId);
+    if (mode === 'following') {
+      const following = await this.prisma.follows.findMany({
+        where: { followerId: userId },
+        select: { followingId: true },
+      });
 
-    if (followingIds.length === 0) {
-      return [];
+      const followingIds = following.map((item) => item.followingId);
+      if (followingIds.length === 0) {
+        return { items: [], hasMore: false };
+      }
+
+      userFilter = { in: followingIds };
     }
+
+    const takeCount = offset + limit + 1;
 
     const [reviews, mediaStatuses] = await Promise.all([
       this.prisma.review.findMany({
-        where: { userId: { in: followingIds } },
+        where: userFilter ? { userId: userFilter } : undefined,
         include: {
-          user: { select: { id: true, name: true } },
+          user: { select: { id: true, name: true, username: true, avatar: true } },
           media: { include: { movieDetails: true, bookDetails: true } },
         },
         orderBy: { createdAt: 'desc' },
-        take: 30,
+        take: takeCount,
       }),
       this.prisma.mediaUser.findMany({
-        where: { userId: { in: followingIds } },
+        where: userFilter ? { userId: userFilter } : undefined,
         include: {
-          user: { select: { id: true, name: true } },
+          user: { select: { id: true, name: true, username: true, avatar: true } },
           media: { include: { movieDetails: true, bookDetails: true } },
         },
         orderBy: { createdAt: 'desc' },
-        take: 30,
+        take: takeCount,
       }),
     ]);
 
@@ -60,12 +77,14 @@ export class FeedService {
       status: mediaStatus.status,
     }));
 
-    return [...reviewActivities, ...statusActivities]
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      )
-      .slice(0, 40);
+    const merged = [...reviewActivities, ...statusActivities].sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+    const items = merged.slice(offset, offset + limit);
+    const hasMore = merged.length > offset + limit;
+
+    return { items, hasMore };
   }
 }
-

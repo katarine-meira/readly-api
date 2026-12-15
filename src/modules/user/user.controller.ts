@@ -26,13 +26,16 @@ export class UserController {
   async register(
     @Body() body: { name: string; email: string; password: string },
   ) {
-    const user = await this.userService.register(
+    const { user, token } = await this.userService.register(
       body.name,
       body.email,
       body.password,
     );
     const { password: _, ...userWithoutPassword } = user;
-    return userWithoutPassword;
+    return {
+      user: userWithoutPassword,
+      token,
+    };
   }
 
   @Post('login')
@@ -53,6 +56,27 @@ export class UserController {
   @UseGuards(AuthGuard)
   async me(@CurrentUser() user: AuthUser) {
     return this.userService.getMe(user.id);
+  }
+
+  @Get('me/stats')
+  @UseGuards(AuthGuard)
+  async getMyStats(@CurrentUser() user: AuthUser) {
+    return this.userService.getMyStats(user.id);
+  }
+
+  @Get('me/reading-goal')
+  @UseGuards(AuthGuard)
+  async getMyReadingGoal(@CurrentUser() user: AuthUser) {
+    return this.userService.getMyReadingGoal(user.id);
+  }
+
+  @Patch('me/reading-goal')
+  @UseGuards(AuthGuard)
+  async upsertMyReadingGoal(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { year: number; month?: number | null; target: number },
+  ) {
+    return this.userService.upsertMyReadingGoal(user.id, body);
   }
 
   @Patch('me')

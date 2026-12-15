@@ -5,6 +5,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 const MEDIA_INCLUDE = {
   movieDetails: true,
   bookDetails: true,
+  reviews: {
+    select: { rating: true },
+  },
 };
 
 @Injectable()

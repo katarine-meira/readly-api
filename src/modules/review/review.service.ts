@@ -34,13 +34,10 @@ export class ReviewService {
     tmdbId?: number;
     mediaId?: string;
     rating: number;
-    content: string;
+    content?: string;
   }) {
     const numericRating = this.validateRating(rating);
-
-    if (!content || content.trim() === '') {
-      throw new BadRequestException('Conteúdo da review é obrigatório');
-    }
+    const normalizedContent = content?.trim() || '';
 
     let finalMediaId = mediaId;
 
@@ -69,7 +66,7 @@ export class ReviewService {
         userId,
         mediaId: finalMediaId,
         rating: numericRating,
-        content: content.trim(),
+        content: normalizedContent,
       },
       include: {
         media: {
@@ -131,9 +128,6 @@ export class ReviewService {
     }
 
     if (content !== undefined) {
-      if (!content || content.trim() === '') {
-        throw new BadRequestException('Conteúdo da review não pode ser vazio');
-      }
       data.content = content.trim();
     }
 
@@ -180,6 +174,47 @@ export class ReviewService {
 
     return {
       message: 'Review deletada com sucesso',
+    };
+  }
+
+  async toggleLike({
+    reviewId,
+    userId,
+  }: {
+    reviewId: string;
+    userId: string;
+  }) {
+    const review = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+    });
+
+    if (!review) {
+      throw new BadRequestException('Review não encontrada');
+    }
+
+    const existing = await this.prisma.reviewLike.findUnique({
+      where: {
+        userId_reviewId: { userId, reviewId },
+      },
+    });
+
+    if (existing) {
+      await this.prisma.reviewLike.delete({
+        where: { id: existing.id },
+      });
+    } else {
+      await this.prisma.reviewLike.create({
+        data: { userId, reviewId },
+      });
+    }
+
+    const likesCount = await this.prisma.reviewLike.count({
+      where: { reviewId },
+    });
+
+    return {
+      liked: !existing,
+      likesCount,
     };
   }
 }

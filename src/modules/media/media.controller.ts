@@ -11,6 +11,11 @@ export class MediaController {
     return this.mediaService.getAllMedias({ type });
   }
 
+  @Get('trending')
+  async getTrending() {
+    return this.mediaService.getTrendingMedias();
+  }
+
   @Get(':id')
   async getMediaById(@Param('id') id: string) {
     return this.mediaService.getMediaById(id);

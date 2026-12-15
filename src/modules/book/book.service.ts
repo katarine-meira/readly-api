@@ -12,6 +12,22 @@ export class BookService {
     return process.env.GOOGLE_BOOKS_API_KEY || '';
   }
 
+  private stripHtml(text?: string | null): string | null {
+    if (!text) return null;
+    return (
+      text
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'")
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/\s+/g, ' ')
+        .trim() || null
+    );
+  }
+
   async ensureBookExists(googleBooksId: string) {
     let book = await this.prisma.media.findFirst({
       where: {
@@ -35,7 +51,7 @@ export class BookService {
         data: {
           type: 'BOOK',
           title: info.title,
-          description: info.description || null,
+          description: this.stripHtml(info.description),
           posterPath: info.imageLinks?.thumbnail || null,
           releaseDate: info.publishedDate ? new Date(info.publishedDate) : null,
           bookDetails: {
@@ -73,7 +89,10 @@ export class BookService {
         where: { mediaId: book.id },
         include: {
           user: {
-            select: { id: true, name: true },
+            select: { id: true, name: true, avatar: true },
+          },
+          likes: {
+            select: { userId: true },
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -125,7 +144,7 @@ export class BookService {
           id: item.id,
           googleBooksId: item.id,
           title: volumeInfo.title || 'Livro sem título',
-          description: volumeInfo.description || null,
+          description: this.stripHtml(volumeInfo.description),
           authors: volumeInfo.authors || [],
           publisher: volumeInfo.publisher || null,
           pageCount: volumeInfo.pageCount || null,

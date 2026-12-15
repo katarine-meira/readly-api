@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import {
   AuthUser,
   CurrentUser,
@@ -12,8 +12,17 @@ export class FeedController {
 
   @Get()
   @UseGuards(AuthGuard)
-  async getFeed(@CurrentUser() user: AuthUser) {
-    return this.feedService.getFeed(user.id);
+  async getFeed(
+    @CurrentUser() user: AuthUser,
+    @Query('mode') mode?: 'following' | 'foryou',
+    @Query('offset') offset?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.feedService.getFeed({
+      userId: user.id,
+      mode: mode === 'foryou' ? 'foryou' : 'following',
+      offset: offset ? Number(offset) : 0,
+      limit: limit ? Number(limit) : 15,
+    });
   }
 }
-

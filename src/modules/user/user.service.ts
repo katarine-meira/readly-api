@@ -10,6 +10,28 @@ export class UserService {
     private readonly jwtService: JwtService,
   ) {}
 
+  private async generateUniqueUsername(name: string): Promise<string> {
+    const base =
+      name
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'usuario';
+
+    let candidate = base;
+    let suffix = 1;
+
+    while (
+      await this.prisma.user.findUnique({ where: { username: candidate } })
+    ) {
+      candidate = `${base}${suffix}`;
+      suffix += 1;
+    }
+
+    return candidate;
+  }
+
   async register(name: string, email: string, password: string) {
     const userExists = await this.prisma.user.findUnique({
       where: { email },
@@ -20,14 +42,23 @@ export class UserService {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+    const username = await this.generateUniqueUsername(name);
 
-    return this.prisma.user.create({
+    const user = await this.prisma.user.create({
       data: {
         name,
         email,
+        username,
         password: hashedPassword,
       },
     });
+
+    const token = await this.jwtService.signAsync({
+      id: user.id,
+      email: user.email,
+    });
+
+    return { user, token };
   }
 
   async login(email: string, password: string) {
@@ -109,6 +140,159 @@ export class UserService {
     }
 
     return user;
+  }
+
+  async getMyStats(userId: string) {
+    const [
+      followers,
+      following,
+      readBooks,
+      bookReviews,
+      moviesWatched,
+      movieReviews,
+    ] = await Promise.all([
+      this.prisma.follows.count({ where: { followingId: userId } }),
+      this.prisma.follows.count({ where: { followerId: userId } }),
+      this.prisma.mediaUser.findMany({
+        where: {
+          userId,
+          status: 'READ',
+          media: { type: 'BOOK' },
+        },
+        select: {
+          media: {
+            select: {
+              bookDetails: {
+                select: { pageCount: true },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.review.count({
+        where: { userId, media: { type: 'BOOK' } },
+      }),
+      this.prisma.mediaUser.count({
+        where: {
+          userId,
+          status: 'WATCHED',
+          media: { type: 'MOVIE' },
+        },
+      }),
+      this.prisma.review.count({
+        where: { userId, media: { type: 'MOVIE' } },
+      }),
+    ]);
+
+    const pagesRead = readBooks.reduce(
+      (sum, item) => sum + (item.media?.bookDetails?.pageCount || 0),
+      0,
+    );
+
+    return {
+      followers,
+      following,
+      booksRead: readBooks.length,
+      pagesRead,
+      bookReviews,
+      moviesWatched,
+      movieReviews,
+    };
+  }
+
+  async getMyReadingGoal(userId: string) {
+    const goal = await this.prisma.readingGoal.findUnique({
+      where: { userId },
+    });
+
+    if (!goal) {
+      return { goal: null };
+    }
+
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+
+    const isExpired =
+      goal.month !== null
+        ? currentYear > goal.year ||
+          (currentYear === goal.year && currentMonth > goal.month)
+        : currentYear > goal.year;
+
+    if (isExpired) {
+      await this.prisma.readingGoal.delete({ where: { id: goal.id } });
+      return { goal: null };
+    }
+
+    const startDate =
+      goal.month !== null
+        ? new Date(goal.year, goal.month - 1, 1)
+        : new Date(goal.year, 0, 1);
+
+    const endDate =
+      goal.month !== null
+        ? new Date(goal.year, goal.month, 1)
+        : new Date(goal.year + 1, 0, 1);
+
+    const completed = await this.prisma.mediaUser.count({
+      where: {
+        userId,
+        status: 'READ',
+        media: { type: 'BOOK' },
+        createdAt: {
+          gte: startDate,
+          lt: endDate,
+        },
+      },
+    });
+
+    const percentage = Math.min(
+      100,
+      Math.round((completed / goal.target) * 100),
+    );
+
+    return {
+      goal: {
+        id: goal.id,
+        year: goal.year,
+        month: goal.month,
+        target: goal.target,
+        completed,
+        percentage,
+      },
+    };
+  }
+
+  async upsertMyReadingGoal(
+    userId: string,
+    data: { year: number; month?: number | null; target: number },
+  ) {
+    const year = Number(data.year);
+    const month =
+      data.month !== undefined && data.month !== null && data.month !== ('' as any)
+        ? Number(data.month)
+        : null;
+    const target = Number(data.target);
+
+    if (!year || Number.isNaN(year) || year < 2000) {
+      throw new BadRequestException('Ano inválido');
+    }
+
+    if (month !== null && (Number.isNaN(month) || month < 1 || month > 12)) {
+      throw new BadRequestException('Mês inválido');
+    }
+
+    if (!target || Number.isNaN(target) || target < 1) {
+      throw new BadRequestException('A meta deve ser de pelo menos 1 livro');
+    }
+
+    await this.prisma.readingGoal.upsert({
+      where: { userId },
+      create: { userId, year, month, target },
+      update: { year, month, target },
+    });
+
+    return this.getMyReadingGoal(userId);
   }
 
   async getPublicUserProfile(userId: string) {
@@ -202,24 +386,35 @@ export class UserService {
       throw new BadRequestException('Nome é obrigatório');
     }
 
-    return this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        name: name.trim(),
-        username: username?.trim() || null,
-        bio: bio?.trim() || null,
-        avatar: avatar || null,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        username: true,
-        bio: true,
-        avatar: true,
-        createdAt: true,
-      },
-    });
+    const normalizedUsername = username
+      ? username.trim().replace(/^@+/, '').toLowerCase()
+      : null;
+
+    try {
+      return await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          name: name.trim(),
+          username: normalizedUsername || null,
+          bio: bio?.trim() || null,
+          avatar: avatar || null,
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          username: true,
+          bio: true,
+          avatar: true,
+          createdAt: true,
+        },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new BadRequestException('Este nome de usuário já está em uso');
+      }
+      throw error;
+    }
   }
 
   async searchUsers({
@@ -235,17 +430,31 @@ export class UserService {
       );
     }
 
+    const term = search.trim().replace(/^@+/, '');
+
     const users = await this.prisma.user.findMany({
       where: {
         id: { not: currentUserId },
-        name: {
-          contains: search.trim(),
-          mode: 'insensitive',
-        },
+        OR: [
+          {
+            name: {
+              contains: term,
+              mode: 'insensitive',
+            },
+          },
+          {
+            username: {
+              contains: term,
+              mode: 'insensitive',
+            },
+          },
+        ],
       },
       select: {
         id: true,
         name: true,
+        username: true,
+        avatar: true,
         createdAt: true,
       },
       take: 20,

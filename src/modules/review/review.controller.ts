@@ -77,5 +77,15 @@ export class ReviewController {
       userId: user.id,
     });
   }
+
+  @Post(':id/like')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async toggleLike(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.reviewService.toggleLike({
+      reviewId: id,
+      userId: user.id,
+    });
+  }
 }
 
