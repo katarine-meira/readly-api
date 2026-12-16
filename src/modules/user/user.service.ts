@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import axios from 'axios';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -148,7 +149,7 @@ export class UserService {
       following,
       readBooks,
       bookReviews,
-      moviesWatched,
+      watchedMovies,
       movieReviews,
     ] = await Promise.all([
       this.prisma.follows.count({ where: { followingId: userId } }),
@@ -172,11 +173,20 @@ export class UserService {
       this.prisma.review.count({
         where: { userId, media: { type: 'BOOK' } },
       }),
-      this.prisma.mediaUser.count({
+      this.prisma.mediaUser.findMany({
         where: {
           userId,
           status: 'WATCHED',
           media: { type: 'MOVIE' },
+        },
+        select: {
+          media: {
+            select: {
+              movieDetails: {
+                select: { id: true, tmdbId: true, runtime: true },
+              },
+            },
+          },
         },
       }),
       this.prisma.review.count({
@@ -189,13 +199,45 @@ export class UserService {
       0,
     );
 
+    let totalMinutes = 0;
+    const tmdbKey = process.env.TMDB_API_KEY;
+
+    for (const item of watchedMovies) {
+      const details = item.media?.movieDetails;
+      if (!details) continue;
+
+      let runtime = details.runtime;
+      if (runtime == null && tmdbKey) {
+        try {
+          const res = await axios.get(
+            `https://api.themoviedb.org/3/movie/${details.tmdbId}`,
+            { params: { api_key: tmdbKey, language: 'pt-BR' } },
+          );
+          runtime = res.data?.runtime || 0;
+          if (runtime > 0) {
+            await this.prisma.movieDetails.update({
+              where: { id: details.id },
+              data: { runtime },
+            });
+          }
+        } catch {
+          runtime = 0;
+        }
+      }
+
+      totalMinutes += runtime || 0;
+    }
+
+    const movieHours = Math.round((totalMinutes / 60) * 10) / 10;
+
     return {
       followers,
       following,
       booksRead: readBooks.length,
       pagesRead,
       bookReviews,
-      moviesWatched,
+      moviesWatched: watchedMovies.length,
+      movieHours,
       movieReviews,
     };
   }

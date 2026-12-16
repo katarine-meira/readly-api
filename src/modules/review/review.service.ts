@@ -186,6 +186,9 @@ export class ReviewService {
   }) {
     const review = await this.prisma.review.findUnique({
       where: { id: reviewId },
+      include: {
+        media: { select: { title: true } },
+      },
     });
 
     if (!review) {
@@ -206,6 +209,22 @@ export class ReviewService {
       await this.prisma.reviewLike.create({
         data: { userId, reviewId },
       });
+
+      if (review.userId !== userId) {
+        const actor = await this.prisma.user.findUnique({
+          where: { id: userId },
+          select: { name: true },
+        });
+
+        await this.prisma.notification.create({
+          data: {
+            userId: review.userId,
+            actorId: userId,
+            type: 'REVIEW_LIKE',
+            message: `${actor?.name || 'Alguém'} curtiu sua avaliação de "${review.media?.title || 'uma obra'}"`,
+          },
+        });
+      }
     }
 
     const likesCount = await this.prisma.reviewLike.count({

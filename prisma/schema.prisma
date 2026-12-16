@@ -52,7 +52,8 @@ model Media {
 model MovieDetails {
   id String @id @default(uuid())
 
-  tmdbId Int @unique
+  tmdbId  Int  @unique
+  runtime Int?
 
   media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
   mediaId String @unique

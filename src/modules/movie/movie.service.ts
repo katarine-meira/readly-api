@@ -38,7 +38,15 @@ export class MovieService {
       include: { movieDetails: true },
     });
 
-    if (movie) return movie;
+    if (movie) {
+      if (movie.movieDetails && movie.movieDetails.runtime == null && prefetchedTmdbMovie?.runtime) {
+        await this.prisma.movieDetails.update({
+          where: { id: movie.movieDetails.id },
+          data: { runtime: prefetchedTmdbMovie.runtime },
+        });
+      }
+      return movie;
+    }
 
     const tmdbMovie =
       prefetchedTmdbMovie || (await this.fetchMovieFromTmdb(tmdbId));
@@ -55,6 +63,7 @@ export class MovieService {
         movieDetails: {
           create: {
             tmdbId: tmdbMovie.id,
+            runtime: tmdbMovie.runtime || null,
           },
         },
       },
