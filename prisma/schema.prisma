@@ -28,6 +28,13 @@ model User {
 
   notifications      Notification[] @relation("userNotifications")
   actedNotifications Notification[] @relation("actorNotifications")
+
+  moderatedClubs   Club[]                @relation("clubModerator")
+  clubMemberships  ClubMember[]
+  clubMessages     ClubMessage[]
+  clubPolls        ClubPoll[]
+  clubPollVotes    ClubPollVote[]
+  clubEvaluations  ClubCycleEvaluation[]
 }
 
 model Media {
@@ -47,6 +54,9 @@ model Media {
   reviews Review[]
   users   MediaUser[]
   lists   ListItem[]
+
+  clubCycles      ClubCycle[]
+  clubPollOptions ClubPollOption[]
 }
 
 model MovieDetails {
@@ -198,4 +208,177 @@ enum MediaUserStatus {
 enum ListVisibility {
   PUBLIC
   PRIVATE
+}
+
+enum ClubType {
+  BOOK
+  MOVIE
+}
+
+enum ClubVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum ClubRole {
+  MODERATOR
+  MEMBER
+}
+
+enum ClubCycleStatus {
+  ACTIVE
+  CLOSED
+}
+
+model Club {
+  id                   String         @id @default(uuid())
+  name                 String
+  description          String?
+  type                 ClubType
+  visibility           ClubVisibility @default(PRIVATE)
+  inviteToken          String         @unique @default(uuid())
+  inviteCode           String?        @unique
+  evaluationCategories String[]       @default([])
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  moderator   User   @relation("clubModerator", fields: [moderatorId], references: [id], onDelete: Cascade)
+  moderatorId String
+
+  members ClubMember[]
+  chats   ClubChat[]
+  cycles  ClubCycle[]
+}
+
+model ClubMember {
+  id       String   @id @default(uuid())
+  role     ClubRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  clubId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@unique([clubId, userId])
+}
+
+model ClubChat {
+  id          String   @id @default(uuid())
+  name        String
+  emoji       String   @default("💬")
+  description String?
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  clubId String
+
+  messages ClubMessage[]
+  polls    ClubPoll[]
+}
+
+model ClubMessage {
+  id         String   @id @default(uuid())
+  content    String
+  hasSpoiler Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  chat   ClubChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chatId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+}
+
+model ClubPoll {
+  id        String   @id @default(uuid())
+  question  String
+  createdAt DateTime @default(now())
+
+  chat   ClubChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chatId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  options ClubPollOption[]
+}
+
+model ClubPollOption {
+  id    String @id @default(uuid())
+  label String
+
+  poll   ClubPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  pollId String
+
+  media   Media?  @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  mediaId String?
+
+  votes ClubPollVote[]
+}
+
+model ClubPollVote {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  option   ClubPollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  optionId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@unique([optionId, userId])
+}
+
+model ClubCycle {
+  id                   String          @id @default(uuid())
+  status               ClubCycleStatus @default(ACTIVE)
+  startDate            DateTime
+  durationDays         Int             @default(30)
+  expectedEndDate      DateTime
+  actualEndDate        DateTime?
+  sessionDate          DateTime?
+  evaluationMode       String          @default("OVERALL")
+  evaluationCategories String[]        @default([])
+  createdAt            DateTime        @default(now())
+
+  club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  clubId String
+
+  media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  mediaId String
+
+  milestones  ClubCycleMilestone[]
+  evaluations ClubCycleEvaluation[]
+}
+
+model ClubCycleMilestone {
+  id           String    @id @default(uuid())
+  title        String
+  description  String?
+  targetPart   String?
+  expectedDate DateTime?
+  order        Int       @default(0)
+
+  cycle   ClubCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  cycleId String
+}
+
+model ClubCycleEvaluation {
+  id             String   @id @default(uuid())
+  overallRating  Float
+  categoryScores Json?
+  reviewContent  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  cycle   ClubCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  cycleId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@unique([cycleId, userId])
 }

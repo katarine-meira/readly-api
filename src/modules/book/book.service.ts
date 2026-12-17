@@ -12,6 +12,12 @@ export class BookService {
     return process.env.GOOGLE_BOOKS_API_KEY || '';
   }
 
+  private safeDate(dateStr?: string | null): Date | null {
+    if (!dateStr) return null;
+    const parsed = new Date(dateStr);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
   private stripHtml(text?: string | null): string | null {
     if (!text) return null;
     return (
@@ -53,7 +59,7 @@ export class BookService {
           title: info.title,
           description: this.stripHtml(info.description),
           posterPath: info.imageLinks?.thumbnail || null,
-          releaseDate: info.publishedDate ? new Date(info.publishedDate) : null,
+          releaseDate: this.safeDate(info.publishedDate),
           bookDetails: {
             create: {
               googleBooksId: googleBook.id,

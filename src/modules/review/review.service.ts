@@ -20,6 +20,12 @@ export class ReviewService {
       throw new BadRequestException('Nota deve ser entre 0 e 5');
     }
 
+    if (Math.round(numericRating * 4) !== numericRating * 4) {
+      throw new BadRequestException(
+        'Nota deve ser em intervalos de 0,25 (ex: 3,25, 4,5)',
+      );
+    }
+
     return numericRating;
   }
 
